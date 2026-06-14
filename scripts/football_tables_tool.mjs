@@ -1,13 +1,60 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { FileBlob, SpreadsheetFile, Workbook } from "@oai/artifact-tool";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..");
 const templateDir = path.join(repoRoot, "templates");
 const outputDir = path.join(repoRoot, "outputs", "football_betting");
 const rowCount = 300;
+
+function asImportSpecifier(specifier) {
+  return path.isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier;
+}
+
+async function loadArtifactTool() {
+  const bundledArtifactTool = path.join(
+    os.homedir(),
+    ".cache",
+    "codex-runtimes",
+    "codex-primary-runtime",
+    "dependencies",
+    "node",
+    "node_modules",
+    "@oai",
+    "artifact-tool",
+    "dist",
+    "artifact_tool.mjs",
+  );
+  const candidates = [
+    process.env.ODDS_ORACLE_ARTIFACT_TOOL_MODULE,
+    "@oai/artifact-tool",
+    bundledArtifactTool,
+  ].filter(Boolean);
+  const failures = [];
+  for (const candidate of candidates) {
+    const specifier = asImportSpecifier(candidate);
+    try {
+      const artifactTool = await import(specifier);
+      if (artifactTool.FileBlob && artifactTool.SpreadsheetFile && artifactTool.Workbook) {
+        return artifactTool;
+      }
+      failures.push(`${candidate}: missing expected workbook exports`);
+    } catch (error) {
+      failures.push(`${candidate}: ${error.code ?? error.name} ${error.message}`);
+    }
+  }
+  throw new Error(
+    [
+      "Unable to load @oai/artifact-tool.",
+      "Install it in node_modules or set ODDS_ORACLE_ARTIFACT_TOOL_MODULE to its module path.",
+      ...failures.map((failure) => `- ${failure}`),
+    ].join("\n"),
+  );
+}
+
+const { FileBlob, SpreadsheetFile, Workbook } = await loadArtifactTool();
 
 const TABLES = {
   data: {
