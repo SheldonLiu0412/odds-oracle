@@ -2,7 +2,7 @@
 
 通用足球投注推荐与复盘工作台。
 
-用户只需要感知两件事：两个 Codex skill，三张 output 表。模板和脚本只是支撑它们工作的底层文件。
+用户只需要感知两件事：三个 Codex skill，四张 output 表。模板和脚本只是支撑它们工作的底层文件。
 
 ## Skills
 
@@ -16,15 +16,21 @@
   - 写入 `足球复盘表.xlsx`。
   - 源文件在 `skills/football-betting-review/`。
 
+- `football-prediction-summary-review`
+  - 按批次复盘预测方案整体表现，统计比赛方向、精确比分、推荐单子、主线/高赔支路、假设投入盈亏和下一步修正。
+  - 写入 `足球预测总复盘表.xlsx`。
+  - 源文件在 `skills/football-prediction-summary-review/`。
+
 `~/.codex/skills/` 下保留同名发现目录，目录内的 `SKILL.md`、`agents`、`references` 链接到本仓库的 `skills/` 源文件，方便 Codex 自动发现。
 
 ## Output Tables
 
-用户最终使用的三张表都在 `outputs/football_betting/`：
+用户最终使用的四张表都在 `outputs/football_betting/`：
 
 - `足球数据表.xlsx`
 - `足球推荐表.xlsx`
 - `足球复盘表.xlsx`
+- `足球预测总复盘表.xlsx`
 
 这些 output 表是日常使用入口，会随着推荐和复盘持续更新。
 仓库里提交的是空白初始 output 表；真实下注数据写入后，提交前需要自行确认是否包含隐私内容。
@@ -36,6 +42,7 @@
 - `足球数据表模板.xlsx`
 - `足球推荐表模板.xlsx`
 - `足球复盘表模板.xlsx`
+- `足球预测总复盘表模板.xlsx`
 
 模板只用于初始化，不在日常流程里直接编辑。
 
@@ -45,16 +52,19 @@
 skills/
   football-betting-recommender/
   football-betting-review/
+  football-prediction-summary-review/
 scripts/
   football_tables_tool.mjs
 templates/
   足球数据表模板.xlsx
   足球推荐表模板.xlsx
   足球复盘表模板.xlsx
+  足球预测总复盘表模板.xlsx
 outputs/football_betting/
   足球数据表.xlsx
   足球推荐表.xlsx
   足球复盘表.xlsx
+  足球预测总复盘表.xlsx
 ```
 
 ## Tool
@@ -71,4 +81,4 @@ node scripts/football_tables_tool.mjs init
 npm run init:football-tables
 ```
 
-两个 skill 写表时都必须调用 `scripts/football_tables_tool.mjs`，不要绕过它直接改工作簿。
+三个 skill 写表时都必须调用 `scripts/football_tables_tool.mjs`，不要绕过它直接改工作簿。

@@ -75,6 +75,12 @@ const TABLES = {
     template: path.join(templateDir, "足球复盘表模板.xlsx"),
     output: path.join(outputDir, "足球复盘表.xlsx"),
   },
+  prediction_summary: {
+    label: "预测总复盘表",
+    sheet: "总复盘明细",
+    template: path.join(templateDir, "足球预测总复盘表模板.xlsx"),
+    output: path.join(outputDir, "足球预测总复盘表.xlsx"),
+  },
 };
 
 const palette = {
@@ -445,6 +451,74 @@ function buildReviewWorkbook() {
   return workbook;
 }
 
+function buildPredictionSummaryWorkbook() {
+  const workbook = Workbook.create();
+  const sheet = workbook.worksheets.add(TABLES.prediction_summary.sheet);
+  const headers = [
+    "id",
+    "记录时间",
+    "预测日期",
+    "复盘日期",
+    "赛事",
+    "复盘范围",
+    "原推荐来源",
+    "最终赛果",
+    "比赛方向命中",
+    "精确比分命中",
+    "推荐单子命中",
+    "主线命中",
+    "高赔/比分支路命中",
+    "统计投入",
+    "统计返还",
+    "净盈亏",
+    "ROI",
+    "最佳判断",
+    "最大失误",
+    "总结",
+    "下次调整",
+    "数据来源",
+    "备注",
+  ];
+  styleTitle(sheet, "A1:W1", "足球预测总复盘表");
+  sheet.getRange("A2:W2").values = [headers];
+  styleHeader(sheet.getRange("A2:W2"));
+  const formulas = [];
+  for (let row = 3; row < 3 + rowCount; row += 1) {
+    formulas.push([`=IF(F${row}="","",ROW()-2)`]);
+  }
+  sheet.getRange(`A3:A${2 + rowCount}`).formulas = formulas;
+  styleBlock(sheet.getRange(`A3:W${2 + rowCount}`));
+  sheet.getRange(`A3:W${2 + rowCount}`).format.wrapText = true;
+  sheet.getRange(`A3:W${2 + rowCount}`).format.rowHeightPx = 42;
+  numberFormat(sheet, `B3:D${2 + rowCount}`, "yyyy-mm-dd hh:mm");
+  moneyFormat(sheet, `N3:P${2 + rowCount}`);
+  percentFormat(sheet, `Q3:Q${2 + rowCount}`);
+  sheet.getRange(`P3:P${2 + rowCount}`).conditionalFormats.addCellIs({
+    operator: "greaterThan",
+    formula: 0,
+    format: { fill: palette.paleGreen, font: { color: palette.green, bold: true } },
+  });
+  sheet.getRange(`P3:P${2 + rowCount}`).conditionalFormats.addCellIs({
+    operator: "lessThan",
+    formula: 0,
+    format: { fill: palette.paleRed, font: { color: palette.red, bold: true } },
+  });
+  setColumnWidths(sheet, {
+    A: 54, B: 140, C: 110, D: 110, E: 90, F: 260, G: 150, H: 260,
+    I: 95, J: 95, K: 95, L: 90, M: 120, N: 90, O: 90, P: 90, Q: 80,
+    R: 180, S: 180, T: 280, U: 280, V: 220, W: 220,
+  });
+  sheet.freezePanes.freezeRows(2);
+  writeGuide(workbook, [
+    ["复盘范围", "必填", "本次复盘覆盖的比赛或推荐批次。", "世界杯：德国-库拉索；荷兰-日本；科特迪瓦-厄瓜多尔；瑞典-突尼斯"],
+    ["比赛方向命中", "必填", "正确主线方向/比赛总数。", "3/4"],
+    ["推荐单子命中", "建议", "推荐投注项命中数/投注项总数。", "3/8"],
+    ["ROI", "建议", "净盈亏除以统计投入。", "0.0298"],
+    ["下次调整", "建议", "下一批预测要改变的权重或纪律。", "降低比分型让平权重"],
+  ]);
+  return workbook;
+}
+
 async function saveWorkbook(workbook, target) {
   await fs.mkdir(path.dirname(target), { recursive: true });
   const output = await SpreadsheetFile.exportXlsx(workbook);
@@ -466,19 +540,31 @@ async function copyIfNeeded(source, target, force) {
   return { target, copied: true };
 }
 
-async function initTables() {
-  const force = hasFlag("--force");
+function buildWorkbook(tableKey) {
   const builders = {
     data: buildDataWorkbook,
     recommendation: buildRecommendationWorkbook,
     review: buildReviewWorkbook,
+    prediction_summary: buildPredictionSummaryWorkbook,
   };
+  const builder = builders[tableKey];
+  if (!builder) throw new Error(`Unknown table: ${tableKey}`);
+  return builder();
+}
+
+async function initTable(tableKey, force) {
+  const table = TABLES[tableKey];
+  const workbook = buildWorkbook(tableKey);
+  await saveWorkbook(workbook, table.template);
+  const copied = await copyIfNeeded(table.template, table.output, force);
+  return { template: table.template, output: table.output, outputUpdated: copied.copied };
+}
+
+async function initTables() {
+  const force = hasFlag("--force");
   const results = {};
   for (const [key, table] of Object.entries(TABLES)) {
-    const workbook = builders[key]();
-    await saveWorkbook(workbook, table.template);
-    const copied = await copyIfNeeded(table.template, table.output, force);
-    results[key] = { template: table.template, output: table.output, outputUpdated: copied.copied };
+    results[key] = await initTable(key, force);
   }
   return results;
 }
@@ -562,18 +648,44 @@ const ALIASES = {
     "赛后复盘": ["post_match_review", "赛后复盘"],
     "备注": ["notes", "备注"],
   },
+  prediction_summary: {
+    "记录时间": ["record_time", "记录时间", "timestamp", "time"],
+    "预测日期": ["prediction_date", "预测日期"],
+    "复盘日期": ["review_date", "复盘日期"],
+    "赛事": ["competition", "赛事", "league"],
+    "复盘范围": ["scope", "复盘范围", "范围"],
+    "原推荐来源": ["source_rows", "原推荐来源", "recommendation_source"],
+    "最终赛果": ["final_results", "最终赛果", "results"],
+    "比赛方向命中": ["match_direction_record", "比赛方向命中", "direction_record"],
+    "精确比分命中": ["exact_score_record", "精确比分命中", "score_record"],
+    "推荐单子命中": ["pick_record", "推荐单子命中", "pick_hit_record"],
+    "主线命中": ["mainline_record", "主线命中"],
+    "高赔/比分支路命中": ["speculative_record", "高赔/比分支路命中", "high_odds_record"],
+    "统计投入": ["total_stake", "统计投入", "stake"],
+    "统计返还": ["total_return", "统计返还", "return"],
+    "净盈亏": ["net_profit", "净盈亏", "profit"],
+    "ROI": ["roi", "ROI"],
+    "最佳判断": ["best_call", "最佳判断"],
+    "最大失误": ["worst_call", "最大失误"],
+    "总结": ["summary", "总结"],
+    "下次调整": ["next_adjustment", "下次调整"],
+    "数据来源": ["sources", "数据来源"],
+    "备注": ["notes", "备注"],
+  },
 };
 
 const FORMULA_HEADERS = {
   data: new Set(["id"]),
   recommendation: new Set(["id", "建议金额"]),
   review: new Set(["id", "投注前本金", "资金占比", "潜在返还", "结算金额", "投注收益", "ROI", "滚动本金"]),
+  prediction_summary: new Set(["id"]),
 };
 
 const EMPTY_ROW_KEYS = {
   data: ["比赛ID", "主队", "客队"],
   recommendation: ["比赛"],
   review: ["比赛", "对阵"],
+  prediction_summary: ["复盘范围"],
 };
 
 function numericValue(value) {
@@ -625,7 +737,7 @@ async function ensureOutput(tableKey) {
   try {
     await fs.access(table.output);
   } catch {
-    await initTables();
+    await initTable(tableKey, false);
   }
   return table.output;
 }
@@ -740,18 +852,18 @@ async function main() {
     result = await initTables();
   } else if (action === "append") {
     const tableKey = argValue("--table");
-    if (!TABLES[tableKey]) throw new Error("--table must be one of: data, recommendation, review");
+    if (!TABLES[tableKey]) throw new Error("--table must be one of: data, recommendation, review, prediction_summary");
     result = await appendRecords(tableKey);
   } else if (action === "update") {
     const tableKey = argValue("--table");
-    if (!TABLES[tableKey]) throw new Error("--table must be one of: data, recommendation, review");
+    if (!TABLES[tableKey]) throw new Error("--table must be one of: data, recommendation, review, prediction_summary");
     result = await updateRow(tableKey);
   } else {
     result = {
       usage: [
         "node scripts/football_tables_tool.mjs init [--force]",
-        "node scripts/football_tables_tool.mjs append --table data|recommendation|review --records-json '[{...}]'",
-        "node scripts/football_tables_tool.mjs update --table data|recommendation|review --row 3 --updates-json '{...}'",
+        "node scripts/football_tables_tool.mjs append --table data|recommendation|review|prediction_summary --records-json '[{...}]'",
+        "node scripts/football_tables_tool.mjs update --table data|recommendation|review|prediction_summary --row 3 --updates-json '{...}'",
       ],
       tables: TABLES,
     };

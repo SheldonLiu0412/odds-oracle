@@ -1,0 +1,4 @@
+interface:
+  display_name: "Football Prediction Summary Review"
+  short_description: "Review overall prediction accuracy and ROI"
+  default_prompt: "Use $football-prediction-summary-review to summarize yesterday's prediction accuracy and ROI."
